@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="es-US">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
+  <title>Kira Live2D</title>
+  <style>
+    :root {
+      --bg: #0a1019;
+      --surface: rgba(15, 22, 33, 0.78);
+      --menu-bg: rgba(14, 20, 31, 0.94);
+      --border: rgba(255, 255, 255, 0.14);
+      --hairline: rgba(255, 255, 255, 0.08);
+      --text: #f3f9fc;
+      --muted: #9db8c7;
+      --accent: #6ec1e4;
+      --accent-soft: rgba(110, 193, 228, 0.18);
+      --active-bg: #ffffff;
+      --active-text: #0b1118;
+      --live: #22c55e;
+      --stage-scale: 1;
+      --stage-x: 0px;
+      --stage-y: 0px;
+      --chat-font-size: 0.875rem;
+    }
+
+    [data-theme="kira-slate"] { --bg: #0a1019; --accent: #6ec1e4; --accent-soft: rgba(110, 193, 228, 0.18); }
+    [data-theme="kira-warm"] { --bg: #15110f; --menu-bg: rgba(27, 22, 19, 0.95); --border: rgba(224, 159, 90, 0.24); --accent: #e09f5a; --accent-soft: rgba(224, 159, 90, 0.2); }
+    [data-theme="kira-mist"] { --bg: #0c1618; --menu-bg: rgba(16, 28, 32, 0.95); --border: rgba(46, 196, 182, 0.24); --accent: #2ec4b6; --accent-soft: rgba(46, 196, 182, 0.18); }
+    [data-theme="kira-rose"] { --bg: #161015; --menu-bg: rgba(28, 20, 26, 0.95); --border: rgba(232, 160, 184, 0.24); --accent: #e8a0b8; --accent-soft: rgba(232, 160, 184, 0.2); }
+
+    [data-text-size="small"] { --chat-font-size: 0.75rem; }
+    [data-text-size="medium"] { --chat-font-size: 0.875rem; }
+    [data-text-size="large"] { --chat-font-size: 1.03rem; }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, var(--accent-soft), var(--bg) 72%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    #stage-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      touch-action: none;
+      z-index: 1;
+      background: radial-gradient(circle at 50% 35%, var(--accent-soft), transparent 72%);
+    }
+
+    #stage-transform {
+      width: 100%;
+      height: 100%;
+      transform: translate(var(--stage-x), var(--stage-y)) scale(var(--stage-scale));
+      transform-origin: center center;
+      transition: transform 180ms ease-out;
+    }
+
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #loader {
+      position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+      background: radial-gradient(circle at 50% 40%, var(--accent-soft), var(--bg) 75%); backdrop-filter: blur(10px);
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+    #loader.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .loader-ring { width: 44px; height: 44px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, 0.08); border-top-color: var(--accent); animation: spin 0.9s linear infinite; box-shadow: 0 0 18px var(--accent-soft); }
+    .loader-text { font-size: 0.98rem; font-weight: 500; letter-spacing: 0.02em; }
+    .loader-error { max-width: 85vw; text-align: center; color: #ff8a8a; font-size: 0.82rem; line-height: 1.4; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255, 107, 107, 0.45); background: rgba(40, 14, 14, 0.75); display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .topbar {
+      position: fixed; top: 0; left: 0; right: 0;
+      padding: calc(env(safe-area-inset-top, 10px) + 8px) 14px 12px;
+      z-index: 30; display: flex; align-items: center; justify-content: space-between;
+      background: linear-gradient(to bottom, rgba(10, 16, 25, 0.78), rgba(10, 16, 25, 0));
+      pointer-events: none;
+    }
+    .brand { pointer-events: auto; display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(14px); }
+    .brand-name { font-weight: 600; font-size: 0.98rem; }
+    .live-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.68rem; color: var(--muted); text-transform: lowercase; }
+    .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--live); box-shadow: 0 0 8px var(--live); animation: pulseLive 1.8s ease-in-out infinite; }
+    .mic-header-status { font-size: 0.68rem; font-weight: 600; color: var(--muted); padding-left: 4px; border-left: 1px solid var(--border); text-transform: lowercase; }
+    .mic-header-status.on { color: var(--live); }
+    @keyframes pulseLive { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.8); } }
+
+    .top-actions { pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; }
+    .aa-btn, .info-btn, .stop-voice-btn {
+      height: 34px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); backdrop-filter: blur(16px); color: var(--text);
+      font-weight: 600; cursor: pointer; display: grid; place-items: center;
+      transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
+    .aa-btn { padding: 0 12px; font-size: 0.88rem; }
+    .info-btn { width: 34px; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 1rem; }
+    .stop-voice-btn { padding: 0 11px; font-size: 0.76rem; border-color: rgba(248, 113, 113, 0.55); background: rgba(127, 29, 29, 0.55); display: none; }
+    .stop-voice-btn.speaking { display: inline-flex; align-items: center; gap: 5px; }
+    .aa-btn.open, .info-btn.open { background: var(--active-bg); color: var(--active-text); border-color: var(--active-bg); }
+
+    .aa-menu {
+      position: fixed; top: calc(env(safe-area-inset-top, 10px) + 52px); right: 14px; z-index: 45;
+      padding: 6px; border-radius: 20px; background: var(--menu-bg); backdrop-filter: blur(18px);
+      border: 1px solid var(--border); box-shadow: 0 18px 36px rgba(0, 0, 0, 0.45);
+      display: flex; flex-direction: row; align-items: baseline; gap: 4px;
+      opacity: 0; transform: translateY(-6px) scale(0.98); pointer-events: none;
+      transition: opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .aa-menu.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+    .aa-option { border: none; border-radius: 14px; padding: 7px 12px; background: transparent; color: var(--text); white-space: nowrap; cursor: pointer; }
+    .aa-option[data-size="small"] { font-size: 0.75rem; }
+    .aa-option[data-size="medium"] { font-size: 0.875rem; }
+    .aa-option[data-size="large"] { font-size: 1.03rem; }
+    .aa-option.active { background: var(--active-bg); color: var(--active-text); font-weight: 600; }
+
+    .info-modal {
+      position: fixed; top: calc(env(safe-area-inset-top, 10px) + 52px); right: 14px;
+      width: min(320px, calc(100vw - 28px)); z-index: 46; padding: 14px 16px; border-radius: 20px;
+      background: var(--menu-bg); backdrop-filter: blur(18px); border: 1px solid var(--border);
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55); color: var(--text);
+      display: flex; flex-direction: column; gap: 8px; font-size: 0.84rem; line-height: 1.45;
+      opacity: 0; transform: translateY(-6px) scale(0.98); pointer-events: none;
+      transition: opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .info-modal.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+    .info-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 0.92rem; }
+    .info-close { border: none; background: transparent; color: var(--muted); font-size: 1.2rem; cursor: pointer; line-height: 1; }
+    .info-list { padding-left: 16px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+    .info-list code { color: var(--text); background: rgba(255, 255, 255, 0.08); padding: 1px 5px; border-radius: 6px; font-size: 0.78rem; }
+
+    .plus-menu {
+      position: fixed; left: 14px; bottom: calc(env(safe-area-inset-bottom, 12px) + 58px);
+      width: min(244px, calc(100vw - 28px)); z-index: 35; border-radius: 20px;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(110, 193, 228, 0.14), transparent 55%),
+        radial-gradient(circle at 90% 100%, rgba(168, 130, 255, 0.12), transparent 58%),
+        var(--menu-bg);
+      backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 6px; display: flex; flex-direction: column; gap: 3px;
+      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      opacity: 0; transform: translateY(8px) scale(0.98); pointer-events: none;
+      transition: opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .plus-menu.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+    #mainMenu { display: flex; flex-direction: column; gap: 3px; }
+
+    .menu-item {
+      width: 100%; padding: 9px 11px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 13px;
+      background: rgba(20, 29, 43, 0.78); color: #f6fbff; font-size: 0.84rem; font-weight: 500;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; text-align: left;
+      transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 140ms ease;
+    }
+    .menu-item:active { transform: scale(0.985); }
+    #micBtn { background: linear-gradient(135deg, rgba(45, 212, 191, 0.18), rgba(14, 24, 34, 0.9)); border-color: rgba(94, 234, 212, 0.28); }
+    #micBtn svg { color: #5eead4; }
+    #ttsBtn { background: linear-gradient(135deg, rgba(52, 211, 153, 0.16), rgba(14, 24, 34, 0.9)); border-color: rgba(110, 231, 183, 0.26); }
+    #ttsBtn svg { color: #6ee7b7; }
+    #historyBtn { background: linear-gradient(135deg, rgba(167, 139, 250, 0.18), rgba(18, 18, 36, 0.9)); border-color: rgba(196, 181, 253, 0.28); }
+    #historyBtn svg { color: #c4b5fd; }
+    #aspectBtn { background: linear-gradient(135deg, rgba(251, 191, 36, 0.18), rgba(30, 24, 14, 0.9)); border-color: rgba(252, 211, 77, 0.28); }
+    #aspectBtn svg { color: #fcd34d; }
+    #immersiveBtn { background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(12, 24, 38, 0.9)); border-color: rgba(125, 211, 252, 0.28); }
+    #immersiveBtn svg { color: #7dd3fc; }
+
+    .menu-item.active { background: #ffffff; color: var(--active-text); border-color: #ffffff; font-weight: 600; }
+    .menu-item.active svg { color: var(--active-text); }
+    .menu-item-left { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+    .menu-item svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.65; flex-shrink: 0; }
+
+    .mic-led {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+      background: rgba(148, 163, 184, 0.35);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+      transition: background 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+    }
+    .mic-led.on {
+      background: #22c55e;
+      box-shadow: 0 0 9px #22c55e, 0 0 18px rgba(34, 197, 94, 0.65);
+      transform: scale(1.15);
+    }
+
+    .menu-meta { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; opacity: 0.88; padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+    .menu-item.active .menu-meta { background: rgba(11, 17, 24, 0.1); }
+
+    .submenu { display: none; flex-direction: column; gap: 10px; padding: 4px; }
+    .submenu.open { display: flex; }
+    .back-btn { border: none; background: transparent; color: var(--muted); font-size: 0.82rem; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; padding: 2px 4px; }
+    .theme-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .theme-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px; border-radius: 13px; border: 1px solid var(--border); background: rgba(20, 29, 43, 0.82); color: #f6fbff; font-size: 0.74rem; cursor: pointer; text-align: left; }
+    .theme-card.active { background: var(--active-bg); color: var(--active-text); border-color: var(--active-bg); font-weight: 600; }
+    .theme-preview { width: 100%; height: 20px; border-radius: 8px; }
+    .crop-row, .model-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 7px; border-top: 1px solid var(--hairline); font-size: 0.75rem; color: var(--muted); }
+    .crop-toggle { padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.2); color: var(--text); font-size: 0.72rem; cursor: pointer; }
+    .crop-toggle.active { background: var(--active-bg); color: var(--active-text); border-color: var(--active-bg); font-weight: 600; }
+    .model-select { max-width: 155px; border-radius: 9px; border: 1px solid var(--border); background: rgba(10, 16, 25, 0.9); color: var(--text); padding: 3px 6px; font-size: 0.72rem; }
+    .scale-box { padding: 5px 2px 2px; display: flex; flex-direction: column; gap: 6px; font-size: 0.75rem; color: var(--muted); border-top: 1px solid var(--hairline); }
+    input[type="range"] { width: 100%; accent-color: #ffffff; }
+
+    .history-panel {
+      position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom, 12px) + 58px);
+      width: min(82vw, 520px); max-height: 168px; z-index: 25; padding: 9px 12px; border-radius: 18px;
+      background: var(--menu-bg); backdrop-filter: blur(18px); border: 1px solid var(--border); color: var(--muted);
+      display: flex; flex-direction: column; gap: 6px; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.46);
+      opacity: 0; transform: translateY(10px) scale(0.985); pointer-events: none;
+      transition: opacity 170ms ease, transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .history-panel.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+    .history-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; color: var(--text); padding-bottom: 4px; border-bottom: 1px solid var(--hairline); }
+    .history-actions { display: inline-flex; align-items: center; gap: 10px; }
+    .history-clear { border: none; background: transparent; color: var(--accent); font-size: 0.72rem; cursor: pointer; }
+    .history-close { border: none; background: transparent; color: var(--text); font-size: 1.05rem; cursor: pointer; }
+    .history-content { overflow-y: auto; max-height: 126px; display: flex; flex-direction: column; gap: 5px; line-height: 1.34; font-size: var(--chat-font-size); }
+    .msg-row { padding: 5px 9px; border-radius: 11px; word-break: break-word; }
+    .msg-row.user { align-self: flex-end; max-width: 86%; background: rgba(255, 255, 255, 0.08); color: var(--text); }
+    .msg-row.user.live-draft { opacity: 0.85; border: 1px dashed var(--accent); font-style: italic; }
+    .msg-row.bot { align-self: flex-start; max-width: 92%; background: var(--accent-soft); border-left: 2px solid var(--accent); color: var(--text); cursor: pointer; }
+    .msg-row.typing { color: var(--muted); font-style: italic; }
+
+    .toast-copy { position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom, 12px) + 236px); z-index: 50; padding: 5px 10px; border-radius: 999px; background: var(--active-bg); color: var(--active-text); font-size: 0.72rem; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
+    .toast-copy.show { opacity: 1; }
+
+    .chat-dock { position: fixed; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom, 12px) + 10px); z-index: 25; max-width: 560px; margin: 0 auto; }
+    .composer { display: flex; gap: 8px; align-items: center; }
+    .plus-btn { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); backdrop-filter: blur(16px); color: var(--text); font-size: 1.4rem; display: grid; place-items: center; cursor: pointer; transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease; }
+    .plus-btn.open { transform: rotate(45deg); background: var(--active-bg); color: var(--active-text); }
+    .composer input { flex: 1; min-width: 0; height: 44px; padding: 0 15px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); backdrop-filter: blur(16px); color: var(--text); font-size: var(--chat-font-size); outline: none; }
+    .composer input.listening { border-color: var(--live); box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35); }
+    .composer button[type="submit"] { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--text); display: grid; place-items: center; cursor: pointer; }
+
+    .immersive-pill {
+      display: none; position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(env(safe-area-inset-bottom, 18px) + 14px); z-index: 40;
+      width: min(276px, calc(100vw - 32px)); height: 68px; border-radius: 999px;
+      background: rgba(24, 24, 29, 0.86); backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.52);
+      overflow: hidden;
+    }
+    body.immersive .topbar, body.immersive .aa-menu, body.immersive .info-modal, body.immersive .plus-menu, body.immersive .history-panel, body.immersive .chat-dock, body.immersive .toast-copy { opacity: 0; pointer-events: none; }
+    body.immersive .immersive-pill { display: grid; grid-template-columns: 1fr 1px 1fr; align-items: stretch; }
+    .immersive-seg {
+      border: none; background: transparent; color: var(--text);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      cursor: pointer; font-size: 0.76rem; font-weight: 500;
+      transition: background 150ms ease, color 150ms ease;
+    }
+    .immersive-seg:active { background: rgba(255, 255, 255, 0.08); }
+    .immersive-seg.muted { color: #fca5a5; }
+    .immersive-seg svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .immersive-divider { background: rgba(255, 255, 255, 0.12); }
+
+    @media (min-width: 900px) {
+      .topbar { padding: 16px 24px 12px; }
+      .chat-dock { max-width: 640px; bottom: 18px; }
+      .plus-menu { left: 24px; bottom: 74px; }
+      .history-panel { right: 24px; bottom: 74px; width: min(38vw, 440px); max-height: 220px; }
+      .history-content { max-height: 170px; }
+      .toast-copy { right: 24px; bottom: 310px; }
+      .aa-menu, .info-modal { top: 62px; right: 24px; }
+    }
+  </style>
+
+  <script src="./key.js"></script>
+  <script src="https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
+</head>
+<body data-theme="kira-slate" data-text-size="medium">
+  <div id="loader">
+    <div id="loaderRing" class="loader-ring"></div>
+    <div id="loaderText" class="loader-text">Preparando a Kira</div>
+    <div id="loaderError" class="loader-error"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-name">Kira</span>
+      <span class="live-badge"><span class="live-dot"></span>live</span>
+      <span id="micHeaderStatus" class="mic-header-status">mic off</span>
+    </div>
+    <div class="top-actions">
+      <button id="stopVoiceBtn" class="stop-voice-btn" type="button" title="Callar a Kira">■ Callar</button>
+      <button id="aaBtn" class="aa-btn" type="button" aria-label="Tamaño de texto" aria-expanded="false">Aa</button>
+      <button id="infoBtn" class="info-btn" type="button" aria-label="Información" aria-expanded="false">i</button>
+    </div>
+  </header>
+
+  <div id="aaMenu" class="aa-menu" role="menu">
+    <button class="aa-option" data-size="small" type="button">Chica</button>
+    <button class="aa-option active" data-size="medium" type="button">Mediana</button>
+    <button class="aa-option" data-size="large" type="button">Grande</button>
+  </div>
+
+  <section id="infoModal" class="info-modal" aria-label="Información de Kira">
+    <div class="info-head">
+      <span>Acerca de Kira</span>
+      <button id="closeInfoBtn" class="info-close" type="button" aria-label="Cerrar">×</button>
+    </div>
+    <ul class="info-list">
+      <li>Backend: Groq con <code>window.GROQ_KEY</code> desde <code>./key.js</code>.</li>
+      <li>Habla con el micrófono; si Kira empieza a hablar, puedes usar <strong>Callar</strong> o hablar encima.</li>
+      <li>En <strong>Voz de Kira</strong> eliges si responde por voz o solo por mensaje.</li>
+      <li>Toca cualquier respuesta en el historial para copiarla o volver a escucharla.</li>
+    </ul>
+  </section>
+
+  <div class="immersive-pill" role="group" aria-label="Controles inmersivos">
+    <button id="immersiveMicBtn" class="immersive-seg muted" type="button" aria-label="Micrófono">
+      <svg id="immersiveMicIcon" viewBox="0 0 24 24">
+        <path d="M12 3.5a2.5 2.5 0 0 0-2.5 2.5v6a2.5 2.5 0 0 0 5 0V6a2.5 2.5 0 0 0-2.5-2.5Z"/>
+        <path d="M18 11.5a6 6 0 0 1-12 0"/>
+        <path d="M12 17.5v3"/>
+        <line id="immersiveMicSlash" x1="3" y1="3" x2="21" y2="21"/>
+      </svg>
+    </button>
+    <span class="immersive-divider" aria-hidden="true"></span>
+    <button id="exitImmersiveBtn" class="immersive-seg" type="button" aria-label="Salir">
+      <svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg>
+      <span>Salir</span>
+    </button>
+  </div>
+
+  <aside id="plusMenu" class="plus-menu" aria-label="Menú de opciones">
+    <div id="mainMenu">
+      <button id="micBtn" class="menu-item" type="button">
+        <span class="menu-item-left">
+          <svg viewBox="0 0 24 24"><path d="M12 3.5a2.5 2.5 0 0 0-2.5 2.5v6a2.5 2.5 0 0 0 5 0V6a2.5 2.5 0 0 0-2.5-2.5Z"/><path d="M18 11.5a6 6 0 0 1-12 0"/><path d="M12 17.5v3"/></svg>
+          <span id="micLabel">Activar micrófono</span>
+        </span>
+        <span id="micLed" class="mic-led" aria-hidden="true"></span>
+      </button>
+      <button id="ttsBtn" class="menu-item active" type="button">
+        <span class="menu-item-left">
+          <svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+          <span>Voz de Kira</span>
+        </span>
+        <span id="ttsLabel" class="menu-meta">ON</span>
+      </button>
+      <button id="historyBtn" class="menu-item" type="button">
+        <span class="menu-item-left">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+          <span>Historial</span>
+        </span>
+      </button>
+      <button id="aspectBtn" class="menu-item" type="button">
+        <span class="menu-item-left">
+          <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1-2-2 2 2 0 0 1 2-2h5a4 4 0 0 0 0-8h-5Z"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="9.5" r="1"/></svg>
+          <span>Aspectos</span>
+        </span>
+        <span class="menu-meta"><span id="themeLabel">Cielo</span><span>›</span></span>
+      </button>
+      <button id="immersiveBtn" class="menu-item" type="button">
+        <span class="menu-item-left">
+          <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3Z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></svg>
+          <span>Inmersivo</span>
+        </span>
+      </button>
+    </div>
+
+    <div id="aspectSubmenu" class="submenu">
+      <button id="backToMainBtn" class="back-btn" type="button">‹ Aspectos</button>
+      <div class="theme-grid">
+        <button class="theme-card active" data-theme-val="kira-slate" data-theme-name="Cielo" type="button">
+          <span class="theme-preview" style="background:linear-gradient(135deg,#0a1019,#6ec1e4);"></span>
+          <span>Cielo Nórdico</span>
+        </button>
+        <button class="theme-card" data-theme-val="kira-warm" data-theme-name="Ámbar" type="button">
+          <span class="theme-preview" style="background:linear-gradient(135deg,#15110f,#e09f5a);"></span>
+          <span>Ámbar Cálido</span>
+        </button>
+        <button class="theme-card" data-theme-val="kira-mist" data-theme-name="Bruma" type="button">
+          <span class="theme-preview" style="background:linear-gradient(135deg,#0c1618,#2ec4b6);"></span>
+          <span>Bruma Jade</span>
+        </button>
+        <button class="theme-card" data-theme-val="kira-rose" data-theme-name="Rosa" type="button">
+          <span class="theme-preview" style="background:linear-gradient(135deg,#161015,#e8a0b8);"></span>
+          <span>Rosa Ceniza</span>
+        </button>
+      </div>
+      <div class="crop-row">
+        <span>Encuadre</span>
+        <button id="headCropBtn" class="crop-toggle active" type="button">Pura cabeza</button>
+      </div>
+      <div class="model-row">
+        <span>Modelo</span>
+        <select id="modelSelect" class="model-select">
+          <option value="qwen/qwen3.8-27b">qwen/qwen3.8-27b</option>
+          <option value="qwen/qwen3-32b">qwen/qwen3-32b</option>
+          <option value="openai/gpt-oss-120b">openai/gpt-oss-120b</option>
+          <option value="openai/gpt-oss-20b">openai/gpt-oss-20b</option>
+        </select>
+      </div>
+      <div class="scale-box">
+        <div style="display:flex;justify-content:space-between;">
+          <span>Escala</span>
+          <span id="scaleValue">1.00x</span>
+        </div>
+        <input id="scaleSlider" type="range" min="0.65" max="1.65" step="0.01" value="1" />
+      </div>
+    </div>
+  </aside>
+
+  <section id="historyPanel" class="history-panel" aria-label="Historial de chat">
+    <div id="historyHead" class="history-head">
+      <span>Chat</span>
+      <div class="history-actions">
+        <button id="clearHistoryBtn" class="history-clear" type="button">Limpiar</button>
+        <button id="closeHistoryBtn" class="history-close" type="button" aria-label="Cerrar historial">×</button>
+      </div>
+    </div>
+    <div id="historyContent" class="history-content">Sin mensajes aún.</div>
+  </section>
+
+  <div id="toastCopy" class="toast-copy">Copiado</div>
+
+  <main id="stage-wrap">
+    <div id="stage-transform"><canvas id="canvas"></canvas></div>
+  </main>
+
+  <section class="chat-dock">
+    <form id="chatForm" class="composer">
+      <button id="plusBtn" type="button" class="plus-btn" aria-label="Abrir menú">+</button>
+      <input id="chatInput" type="text" placeholder="Escribe o habla con Kira..." autocomplete="off" />
+      <button type="submit" aria-label="Enviar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 3 10 14"/><path d="m21 3-6.5 18-4.5-7-7-4.5L21 3Z"/>
+        </svg>
+      </button>
+    </form>
+  </section>
+
+  <script>
+    const MODEL_URL = "./kira.model3.json";
+    const STORAGE_KEY = "kira_prefs_v3";
+    const API_URL = "https://api.groq.com/openai/v1/chat/completions";
+    const DEFAULT_MODEL = "qwen/qwen3.8-27b";
+    const TARGET_VOICE_LANG = "es-US";
+    const CROP_ZOOM = 0.86;
+    const UP_OFFSET = 0.16;
+
+    const loaderEl = document.getElementById("loader");
+    const loaderRing = document.getElementById("loaderRing");
+    const loaderText = document.getElementById("loaderText");
+    const loaderError = document.getElementById("loaderError");
+
+    const micHeaderStatus = document.getElementById("micHeaderStatus");
+    const aaBtn = document.getElementById("aaBtn");
+    const aaMenu = document.getElementById("aaMenu");
+    const infoBtn = document.getElementById("infoBtn");
+    const infoModal = document.getElementById("infoModal");
+    const stopVoiceBtn = document.getElementById("stopVoiceBtn");
+    const plusBtn = document.getElementById("plusBtn");
+    const plusMenu = document.getElementById("plusMenu");
+    const mainMenu = document.getElementById("mainMenu");
+    const aspectSubmenu = document.getElementById("aspectSubmenu");
+    const themeLabel = document.getElementById("themeLabel");
+    const headCropBtn = document.getElementById("headCropBtn");
+    const modelSelect = document.getElementById("modelSelect");
+    const historyPanel = document.getElementById("historyPanel");
+    const historyContent = document.getElementById("historyContent");
+    const toastCopy = document.getElementById("toastCopy");
+    const scaleSlider = document.getElementById("scaleSlider");
+    const scaleValue = document.getElementById("scaleValue");
+    const micBtn = document.getElementById("micBtn");
+    const micLabel = document.getElementById("micLabel");
+    const micLed = document.getElementById("micLed");
+    const ttsBtn = document.getElementById("ttsBtn");
+    const ttsLabel = document.getElementById("ttsLabel");
+    const historyBtn = document.getElementById("historyBtn");
+    const immersiveBtn = document.getElementById("immersiveBtn");
+    const immersiveMicBtn = document.getElementById("immersiveMicBtn");
+    const immersiveMicSlash = document.getElementById("immersiveMicSlash");
+    const chatInput = document.getElementById("chatInput");
+
+    const state = {
+      scale: 1, x: 0, y: 0, headCrop: true,
+      micOn: false, ttsOn: true, speaking: false,
+      history: [], liveTranscript: "", typing: false, replyPulse: 0,
+      model: DEFAULT_MODEL
+    };
+    let fitModelFn = null, toastTimer = null;
+    let recognition = null, isRecognizing = false, finalTranscript = "", interimTranscript = "";
+    let sendDebounceTimer = null, restartRecTimer = null, lockedVoice = null;
+
+    function getGroqKey() {
+      return typeof window.GROQ_KEY === "string" ? window.GROQ_KEY.trim() : "";
+    }
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          theme: document.body.getAttribute("data-theme") || "kira-slate",
+          textSize: document.body.getAttribute("data-text-size") || "medium",
+          scale: state.scale,
+          headCrop: state.headCrop,
+          ttsOn: state.ttsOn,
+          model: state.model
+        }));
+      } catch {}
+    }
+
+    function applyTheme(themeVal) {
+      document.body.setAttribute("data-theme", themeVal);
+      document.querySelectorAll(".theme-card").forEach((b) => {
+        const active = b.dataset.themeVal === themeVal;
+        b.classList.toggle("active", active);
+        if (active && b.dataset.themeName) themeLabel.textContent = b.dataset.themeName;
+      });
+    }
+
+    function applyTextSize(sizeVal) {
+      document.body.setAttribute("data-text-size", sizeVal);
+      document.querySelectorAll(".aa-option").forEach((b) => b.classList.toggle("active", b.dataset.size === sizeVal));
+    }
+
+    function syncHeadCropUI() {
+      headCropBtn.classList.toggle("active", state.headCrop);
+      headCropBtn.textContent = state.headCrop ? "Pura cabeza" : "Cuerpo";
+    }
+
+    function syncTtsUI() {
+      ttsBtn.classList.toggle("active", state.ttsOn);
+      ttsLabel.textContent = state.ttsOn ? "ON" : "OFF";
+    }
+
+    function syncSpeakingUI() {
+      stopVoiceBtn.classList.toggle("speaking", state.speaking);
+    }
+
+    function loadPrefs() {
+      try {
+        const prefs = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (prefs) {
+          if (prefs.theme) applyTheme(prefs.theme);
+          if (prefs.textSize) applyTextSize(prefs.textSize);
+          if (typeof prefs.headCrop === "boolean") state.headCrop = prefs.headCrop;
+          if (typeof prefs.ttsOn === "boolean") state.ttsOn = prefs.ttsOn;
+          if (typeof prefs.scale === "number") { state.scale = prefs.scale; scaleSlider.value = String(prefs.scale); applyTransform(); }
+          const validOption = prefs.model && [...modelSelect.options].some((o) => o.value === prefs.model);
+          state.model = validOption ? prefs.model : DEFAULT_MODEL;
+        }
+      } catch {}
+      modelSelect.value = state.model;
+      syncHeadCropUI();
+      syncTtsUI();
+      savePrefs();
+    }
+
+    function showError(msg) { loaderRing.style.display = "none"; loaderText.textContent = "No se pudo cargar el modelo"; loaderError.textContent = msg; loaderError.style.display = "block"; }
+    function showToast(msg = "Copiado") { toastCopy.textContent = msg; toastCopy.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastCopy.classList.remove("show"), 1300); }
+    function applyTransform() { document.documentElement.style.setProperty("--stage-scale", state.scale); document.documentElement.style.setProperty("--stage-x", `${state.x}px`); document.documentElement.style.setProperty("--stage-y", `${state.y}px`); scaleValue.textContent = `${state.scale.toFixed(2)}x`; }
+    function syncMenuActiveStates() { historyBtn.classList.toggle("active", historyPanel.classList.contains("open")); immersiveBtn.classList.toggle("active", document.body.classList.contains("immersive")); }
+    function closeAaMenu() { aaMenu.classList.remove("open"); aaBtn.classList.remove("open"); aaBtn.setAttribute("aria-expanded", "false"); }
+    function closeInfoModal() { infoModal.classList.remove("open"); infoBtn.classList.remove("open"); infoBtn.setAttribute("aria-expanded", "false"); }
+    function closeMenus() { plusMenu.classList.remove("open"); plusBtn.classList.remove("open"); mainMenu.style.display = "flex"; aspectSubmenu.classList.remove("open"); }
+
+    aaBtn.addEventListener("click", (e) => { e.stopPropagation(); closeMenus(); closeInfoModal(); const open = aaMenu.classList.toggle("open"); aaBtn.classList.toggle("open", open); aaBtn.setAttribute("aria-expanded", String(open)); });
+    infoBtn.addEventListener("click", (e) => { e.stopPropagation(); closeMenus(); closeAaMenu(); const open = infoModal.classList.toggle("open"); infoBtn.classList.toggle("open", open); infoBtn.setAttribute("aria-expanded", String(open)); });
+    document.getElementById("closeInfoBtn").addEventListener("click", closeInfoModal);
+    document.querySelectorAll(".aa-option").forEach((btn) => btn.addEventListener("click", (e) => { e.stopPropagation(); applyTextSize(btn.dataset.size); savePrefs(); closeAaMenu(); }));
+
+    document.addEventListener("click", (e) => {
+      if (!aaMenu.contains(e.target) && e.target !== aaBtn) closeAaMenu();
+      if (!infoModal.contains(e.target) && e.target !== infoBtn) closeInfoModal();
+      if (!plusMenu.contains(e.target) && e.target !== plusBtn && plusMenu.classList.contains("open")) closeMenus();
+      if (historyPanel.classList.contains("open") && !historyPanel.contains(e.target) && !plusMenu.contains(e.target) && !document.getElementById("chatForm").contains(e.target)) { historyPanel.classList.remove("open"); syncMenuActiveStates(); }
+    });
+
+    function syncMicUI(errorText = "") {
+      const active = !errorText && state.micOn;
+      micLabel.textContent = errorText || (active ? "Escuchando..." : "Activar micrófono");
+      micBtn.classList.toggle("active", active);
+      micLed.classList.toggle("on", active);
+      micHeaderStatus.textContent = active ? "mic on" : "mic off";
+      micHeaderStatus.classList.toggle("on", active);
+      chatInput.classList.toggle("listening", active);
+      immersiveMicBtn.classList.toggle("muted", !active);
+      immersiveMicSlash.style.display = active ? "none" : "";
+    }
+
+    function stopSpeaking() {
+      state.speaking = false;
+      state.replyPulse = 0;
+      syncSpeakingUI();
+      if ("speechSynthesis" in window) {
+        try { speechSynthesis.cancel(); } catch {}
+      }
+    }
+
+    function lockEsUsVoice() {
+      if (lockedVoice) return lockedVoice;
+      const voices = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+      if (!voices.length) return null;
+      const exact = voices.find((v) => v.lang && v.lang.replace("_", "-").toLowerCase() === "es-us");
+      if (exact) {
+        lockedVoice = exact;
+        return lockedVoice;
+      }
+      return null;
+    }
+
+    function speakText(text, force = false) {
+      if (!("speechSynthesis" in window) || !text) return;
+      if (!state.ttsOn && !force) return;
+      stopSpeaking();
+
+      const clean = text.replace(/[*_`#]+/g, " ").replace(/\s+/g, " ").trim();
+      if (!clean) return;
+
+      const utter = new SpeechSynthesisUtterance(clean);
+      const voice = lockEsUsVoice();
+      if (voice) {
+        utter.voice = voice;
+        utter.lang = voice.lang;
+      } else {
+        utter.lang = TARGET_VOICE_LANG;
+      }
+      utter.rate = 1.0;
+
+      utter.onstart = () => { state.speaking = true; state.replyPulse = 999; syncSpeakingUI(); };
+      utter.onend = () => { state.speaking = false; state.replyPulse = 0; syncSpeakingUI(); };
+      utter.onerror = () => { state.speaking = false; state.replyPulse = 0; syncSpeakingUI(); };
+      speechSynthesis.speak(utter);
+    }
+
+    stopVoiceBtn.addEventListener("click", (e) => { e.stopPropagation(); stopSpeaking(); showToast("Callada"); });
+
+    function pushSystemNote(text) {
+      state.history.push({ who: "Kira", text });
+      historyPanel.classList.add("open");
+      syncMenuActiveStates();
+      renderHistory();
+    }
+
+    function clearSpeechState() {
+      clearTimeout(sendDebounceTimer);
+      clearTimeout(restartRecTimer);
+      sendDebounceTimer = null;
+      restartRecTimer = null;
+      finalTranscript = "";
+      interimTranscript = "";
+      state.liveTranscript = "";
+      chatInput.value = "";
+    }
+
+    function createRecognizer() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return null;
+
+      const rec = new SR();
+      rec.lang = TARGET_VOICE_LANG;
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+
+      rec.onstart = () => {
+        isRecognizing = true;
+        syncMicUI();
+        renderHistory();
+      };
+
+      rec.onresult = (event) => {
+        if (!state.micOn) return;
+        let chunkFinal = "";
+        let chunkInterim = "";
+
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          const txt = res?.[0]?.transcript || "";
+          if (res.isFinal) chunkFinal += txt;
+          else chunkInterim += txt;
+        }
+
+        if (chunkFinal.trim()) {
+          finalTranscript = (finalTranscript + " " + chunkFinal).trim();
+        }
+        interimTranscript = chunkInterim.trim();
+
+        const combined = (finalTranscript + " " + interimTranscript).trim();
+        if (combined && state.speaking) stopSpeaking();
+
+        state.liveTranscript = combined;
+        chatInput.value = combined;
+        historyPanel.classList.add("open");
+        syncMenuActiveStates();
+        renderHistory();
+
+        clearTimeout(sendDebounceTimer);
+        if (combined) {
+          sendDebounceTimer = setTimeout(() => {
+            if (state.micOn) flushSpeechTranscript();
+          }, 1250);
+        }
+      };
+
+      rec.onerror = (ev) => {
+        isRecognizing = false;
+        const code = ev?.error || "error";
+        if (code === "not-allowed" || code === "service-not-allowed") {
+          state.micOn = false;
+          clearSpeechState();
+          syncMicUI("Sin permiso de mic");
+          pushSystemNote("Permiso de micrófono denegado. Actívalo en el navegador o en la app.");
+          return;
+        }
+        if (code === "no-speech") {
+          syncMicUI();
+          return;
+        }
+        syncMicUI(`Mic: ${code}`);
+      };
+
+      rec.onend = () => {
+        isRecognizing = false;
+        if (!state.micOn) {
+          clearSpeechState();
+          renderHistory();
+          return;
+        }
+        if ((finalTranscript || interimTranscript || chatInput.value).trim()) {
+          flushSpeechTranscript();
+          return;
+        }
+        scheduleRecognizerRestart(220);
+      };
+
+      return rec;
+    }
+
+    function scheduleRecognizerRestart(delay = 300) {
+      clearTimeout(restartRecTimer);
+      if (!state.micOn) return;
+      restartRecTimer = setTimeout(() => {
+        if (!state.micOn || isRecognizing) return;
+        recognition = createRecognizer();
+        if (!recognition) return;
+        try {
+          recognition.start();
+        } catch {}
+      }, delay);
+    }
+
+    function flushSpeechTranscript() {
+      clearTimeout(sendDebounceTimer);
+      sendDebounceTimer = null;
+
+      const text = (finalTranscript + " " + interimTranscript).trim() || chatInput.value.trim();
+      finalTranscript = "";
+      interimTranscript = "";
+      state.liveTranscript = "";
+      chatInput.value = "";
+      renderHistory();
+
+      if (!text || !state.micOn) return;
+
+      try { recognition?.abort(); } catch {}
+      isRecognizing = false;
+
+      sendUserMessage(text).finally(() => {
+        if (state.micOn) scheduleRecognizerRestart(400);
+      });
+    }
+
+    async function toggleMic() {
+      if (!state.micOn) {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          syncMicUI("Sin soporte voz");
+          pushSystemNote("Este navegador/WebView no expone SpeechRecognition.");
+          return;
+        }
+        state.micOn = true;
+        clearSpeechState();
+        syncMicUI();
+        historyPanel.classList.add("open");
+        syncMenuActiveStates();
+        renderHistory();
+
+        recognition = createRecognizer();
+        try {
+          recognition.start();
+        } catch {
+          syncMicUI("Error al iniciar");
+          pushSystemNote("No pudo iniciar el reconocimiento de voz.");
+        }
+      } else {
+        state.micOn = false;
+        clearSpeechState();
+        try { recognition?.abort(); } catch {}
+        recognition = null;
+        isRecognizing = false;
+        renderHistory();
+        syncMicUI();
+      }
+    }
+
+    plusBtn.addEventListener("click", (e) => { e.stopPropagation(); closeAaMenu(); closeInfoModal(); syncMenuActiveStates(); if (plusMenu.classList.contains("open")) closeMenus(); else { mainMenu.style.display = "flex"; aspectSubmenu.classList.remove("open"); plusMenu.classList.add("open"); plusBtn.classList.add("open"); } });
+    ttsBtn.addEventListener("click", (e) => { e.stopPropagation(); state.ttsOn = !state.ttsOn; if (!state.ttsOn) stopSpeaking(); syncTtsUI(); savePrefs(); });
+    document.getElementById("aspectBtn").addEventListener("click", (e) => { e.stopPropagation(); mainMenu.style.display = "none"; aspectSubmenu.classList.add("open"); });
+    document.getElementById("backToMainBtn").addEventListener("click", (e) => { e.stopPropagation(); aspectSubmenu.classList.remove("open"); mainMenu.style.display = "flex"; });
+    document.querySelectorAll(".theme-card").forEach((btn) => btn.addEventListener("click", (e) => { e.stopPropagation(); applyTheme(btn.dataset.themeVal); savePrefs(); }));
+    headCropBtn.addEventListener("click", (e) => { e.stopPropagation(); state.headCrop = !state.headCrop; syncHeadCropUI(); fitModelFn?.(); savePrefs(); });
+    modelSelect.addEventListener("change", (e) => { state.model = e.target.value; savePrefs(); });
+    scaleSlider.addEventListener("input", (e) => { state.scale = parseFloat(e.target.value); applyTransform(); savePrefs(); });
+    immersiveBtn.addEventListener("click", (e) => { e.stopPropagation(); closeMenus(); closeAaMenu(); closeInfoModal(); historyPanel.classList.remove("open"); document.body.classList.add("immersive"); syncMenuActiveStates(); });
+    document.getElementById("exitImmersiveBtn").addEventListener("click", () => { document.body.classList.remove("immersive"); syncMenuActiveStates(); });
+    micBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleMic(); });
+    immersiveMicBtn.addEventListener("click", toggleMic);
+
+    function escapeHtml(str) { return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+    function renderHistory() {
+      if (!state.history.length && !state.typing && !state.liveTranscript) {
+        historyContent.textContent = state.micOn ? "Escuchando..." : "Sin mensajes aún.";
+        return;
+      }
+      const rows = state.history.map((m) => `<div class="msg-row ${m.who === "Tú" ? "user" : "bot"}" data-copy="${escapeHtml(m.text)}"><strong>${m.who}:</strong> ${escapeHtml(m.text)}</div>`);
+      if (state.liveTranscript) rows.push(`<div class="msg-row user live-draft"><strong>Tú:</strong> ${escapeHtml(state.liveTranscript)}</div>`);
+      else if (state.micOn && !state.typing) rows.push('<div class="msg-row user live-draft">Escuchando...</div>');
+      if (state.typing) rows.push('<div class="msg-row bot typing">Kira está escribiendo...</div>');
+      historyContent.innerHTML = rows.join("");
+      historyContent.querySelectorAll(".msg-row.bot[data-copy]").forEach((el) => el.addEventListener("click", async () => {
+        const text = el.getAttribute("data-copy") || "";
+        try { await navigator.clipboard?.writeText(text); showToast("Copiado · escuchando"); } catch {}
+        speakText(text, true);
+      }));
+      requestAnimationFrame(() => { historyContent.scrollTop = historyContent.scrollHeight; });
+    }
+
+    historyBtn.addEventListener("click", (e) => { e.stopPropagation(); closeMenus(); renderHistory(); historyPanel.classList.toggle("open"); syncMenuActiveStates(); });
+    document.getElementById("clearHistoryBtn").addEventListener("click", () => { stopSpeaking(); state.history = []; state.liveTranscript = ""; state.typing = false; renderHistory(); });
+    document.getElementById("closeHistoryBtn").addEventListener("click", () => { historyPanel.classList.remove("open"); syncMenuActiveStates(); });
+
+    async function askModel(userText) {
+      const apiKey = getGroqKey();
+      if (!apiKey) {
+        return "No encontré clave en ./key.js (define window.GROQ_KEY).";
+      }
+
+      const messages = [
+        { role: "system", content: "Eres Kira, una compañera amable, directa y natural en español. Responde de forma breve y conversacional para que suene bien en voz." },
+        ...state.history.slice(-10).map((m) => ({
+          role: m.who === "Tú" ? "user" : "assistant",
+          content: m.text
+        })),
+        { role: "user", content: userText }
+      ];
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${apiKey}`
+          },
+          body: JSON.stringify({ model: state.model, messages, temperature: 0.7, max_tokens: 260 })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return data?.error?.message || `Error de Groq (${res.status}) con ${state.model}.`;
+        }
+        return data?.choices?.[0]?.message?.content?.trim() || "(Sin respuesta)";
+      } catch (err) {
+        return `${err?.message || "Error de red"} con ${state.model}.`;
+      }
+    }
+
+    async function sendUserMessage(text) {
+      const clean = (text || "").trim();
+      if (!clean || state.typing) return;
+      stopSpeaking();
+      closeMenus(); closeAaMenu(); closeInfoModal();
+      state.liveTranscript = "";
+      state.history.push({ who: "Tú", text: clean });
+      state.typing = true;
+      chatInput.value = "";
+      renderHistory();
+      historyPanel.classList.add("open");
+      syncMenuActiveStates();
+
+      const reply = await askModel(clean);
+      state.typing = false;
+      state.history.push({ who: "Kira", text: reply });
+      renderHistory();
+      speakText(reply);
+    }
+
+    document.getElementById("chatForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await sendUserMessage(chatInput.value);
+    });
+
+    if ("speechSynthesis" in window) {
+      lockEsUsVoice();
+      speechSynthesis.onvoiceschanged = () => {
+        lockEsUsVoice();
+      };
+    }
+
+    loadPrefs();
+    syncMicUI();
+    syncSpeakingUI();
+
+    async function init() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      PIXI.settings.RESOLUTION = dpr;
+      PIXI.settings.ROUND_PIXELS = false;
+
+      const stageWrap = document.getElementById("stage-wrap");
+      const app = new PIXI.Application({ view: document.getElementById("canvas"), autoStart: true, resizeTo: stageWrap, resolution: dpr, autoDensity: true, antialias: true, backgroundAlpha: 0 });
+
+      try {
+        const model = await PIXI.live2d.Live2DModel.from(MODEL_URL, { autoInteract: false });
+        for (const tex of model.internalModel?.textures || []) {
+          if (tex?.baseTexture) { tex.baseTexture.mipmap = PIXI.MIPMAP_MODES.OFF; tex.baseTexture.scaleMode = PIXI.SCALE_MODES.LINEAR; tex.baseTexture.update(); }
+        }
+        app.stage.addChild(model);
+
+        function fitModel() {
+          if (!model.width || !model.height) return;
+          const viewW = stageWrap.clientWidth || window.innerWidth;
+          const viewH = stageWrap.clientHeight || window.innerHeight;
+          const baseW = model.width / (model.scale.x || 1);
+          const baseH = model.height / (model.scale.y || 1);
+          const baseScale = Math.min(viewW / baseW, viewH / baseH) * 0.9;
+          const scale = state.headCrop ? baseScale * CROP_ZOOM : baseScale;
+          model.scale.set(scale);
+          model.x = (viewW - model.width) / 2;
+          model.y = state.headCrop ? viewH - model.height - viewH * UP_OFFSET : viewH - model.height;
+        }
+        fitModelFn = fitModel; fitModel(); window.addEventListener("resize", fitModel);
+
+        const coreModel = model.internalModel.coreModel;
+        const originalUpdate = model.internalModel.update.bind(model.internalModel);
+        const paramIds = new Set();
+        try {
+          const count = coreModel.getParameterCount?.() || 0;
+          for (let i = 0; i < count; i++) { const id = coreModel.getParameterId?.(i); if (id) paramIds.add(id); }
+        } catch {}
+
+        function setParamSafe(id, value, blend = 1) {
+          if (paramIds.size && !paramIds.has(id)) return;
+          try {
+            if (blend >= 1) coreModel.setParameterValueById(id, value);
+            else { const cur = coreModel.getParameterValueById(id) ?? value; coreModel.setParameterValueById(id, cur + (value - cur) * blend); }
+          } catch {}
+        }
+
+        let elapsed = 0, kiraNextBlink = 2.0, kiraBlinkTimer = -1;
+        const blinkDuration = 0.22;
+        model.internalModel.update = function (dt, now) {
+          const dtSec = Math.min(dt / 1000, 0.05);
+          elapsed += dtSec;
+
+          const breath = (Math.sin(elapsed * 1.4) + 1) / 2;
+          setParamSafe("ParamBreath", breath);
+          setParamSafe("ParamAngleX", Math.sin(elapsed * 0.55) * 9);
+          setParamSafe("ParamAngleY", Math.sin(elapsed * 0.42 + 1.0) * 5);
+
+          kiraNextBlink -= dtSec;
+          if (kiraNextBlink <= 0 && kiraBlinkTimer < 0) kiraBlinkTimer = 0;
+          let eye = 1;
+          if (kiraBlinkTimer >= 0) {
+            kiraBlinkTimer += dtSec;
+            eye = kiraBlinkTimer < blinkDuration / 2 ? 1 - kiraBlinkTimer / (blinkDuration / 2) : (kiraBlinkTimer - blinkDuration / 2) / (blinkDuration / 2);
+            if (kiraBlinkTimer >= blinkDuration) { kiraBlinkTimer = -1; kiraNextBlink = 2.5 + Math.random() * 3.0; }
+          }
+          setParamSafe("ParamEyeLOpen", eye);
+          setParamSafe("ParamEyeROpen", eye);
+
+          let mouthOpen = 0;
+          if (state.micOn && !state.speaking) {
+            const typingBoost = state.liveTranscript ? 0.14 : 0.03;
+            mouthOpen = Math.min(0.24, typingBoost + (Math.sin(elapsed * 11) * 0.5 + 0.5) * 0.08);
+          }
+          if (state.speaking) {
+            mouthOpen = Math.max(0.06, (Math.sin(elapsed * 13) * 0.5 + 0.5) * 0.32);
+          }
+          setParamSafe("ParamMouthOpenY", mouthOpen, 0.45);
+          originalUpdate(dt, now);
+        };
+
+        loaderText.textContent = "Lista";
+        setTimeout(() => loaderEl.classList.add("hidden"), 450);
+      } catch (err) {
+        showError("Error al cargar el modelo: " + (err?.message || String(err)));
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
